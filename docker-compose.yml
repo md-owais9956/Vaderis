@@ -1,0 +1,47 @@
+# Vaderis with persistent storage.
+#
+#   cp .env.example .env        # then set VADERIS_PASSWORD
+#   docker compose up -d --build
+#
+# By default the port is published on 127.0.0.1 only. To accept remote
+# clients set VADERIS_PUBLISH_ADDRESS=0.0.0.0 in .env, and restrict who can
+# connect with a cloud/host firewall first (see docs/DEPLOYMENT.md).
+
+services:
+  vaderis:
+    build: .
+    image: vaderis:latest
+    container_name: vaderis
+    restart: unless-stopped
+    environment:
+      # Required: compose refuses to start without a password.
+      VADERIS_PASSWORD: ${VADERIS_PASSWORD:?Set VADERIS_PASSWORD in .env (e.g. openssl rand -base64 32)}
+      VADERIS_MAX_CLIENTS: ${VADERIS_MAX_CLIENTS:-256}
+      VADERIS_TIMEOUT: ${VADERIS_TIMEOUT:-0}
+      VADERIS_SAVE_INTERVAL: ${VADERIS_SAVE_INTERVAL:-300}
+      VADERIS_SAVE_MIN_CHANGES: ${VADERIS_SAVE_MIN_CHANGES:-1}
+      VADERIS_MAX_BULK_BYTES: ${VADERIS_MAX_BULK_BYTES:-16mb}
+      VADERIS_MAX_REQUEST_BYTES: ${VADERIS_MAX_REQUEST_BYTES:-64mb}
+      VADERIS_LOG_LEVEL: ${VADERIS_LOG_LEVEL:-info}
+    ports:
+      - "${VADERIS_PUBLISH_ADDRESS:-127.0.0.1}:${VADERIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - vaderis-data:/data
+    # Time for the final snapshot before Docker sends SIGKILL.
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${VADERIS_MEMORY_LIMIT:-512m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  vaderis-data:

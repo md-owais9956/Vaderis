@@ -1,0 +1,40 @@
+# systemd unit for running vaderis-server directly on a Linux host (without Docker).
+#
+#   sudo cp deploy/vaderis.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now vaderis
+#
+# Expects: binary in /usr/local/bin, user "vaderis", password in
+# /etc/vaderis/password (mode 0640, group vaderis). See docs/DEPLOYMENT.md.
+
+[Unit]
+Description=Vaderis in-memory key-value server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vaderis
+Group=vaderis
+ExecStart=/usr/local/bin/vaderis-server
+Environment=VADERIS_BIND=0.0.0.0
+Environment=VADERIS_PORT=6379
+Environment=VADERIS_SNAPSHOT_PATH=/var/lib/vaderis/vaderis.vdb
+Environment=VADERIS_PASSWORD_FILE=/etc/vaderis/password
+StateDirectory=vaderis
+Restart=on-failure
+RestartSec=2
+# SIGTERM triggers a graceful shutdown with a final snapshot.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/vaderis
+CapabilityBoundingSet=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
