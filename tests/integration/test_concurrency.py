@@ -4,7 +4,7 @@ import threading
 import time
 import unittest
 
-from vaderis_harness import RespClient, ServerError, ServerTestCase
+from vaderis_harness import RespClient, ServerError, ServerTestCase, wait_for_connected_clients
 
 
 class ConcurrencyTests(ServerTestCase):
@@ -87,8 +87,7 @@ class ConcurrencyTests(ServerTestCase):
         try:
             for index, c in enumerate(clients):
                 c.call("SET", f"conn{index}", index)
-            info = clients[0].call("INFO", "clients").decode()
-            self.assertIn("connected_clients:100", info)
+            wait_for_connected_clients(clients[0], 100)
         finally:
             for c in clients:
                 c.close()
@@ -98,7 +97,11 @@ class ConnectionLimitTests(ServerTestCase):
     server_args = ("--max-clients", "3")
 
     def test_clients_beyond_limit_are_rejected(self):
-        held = [self.client() for _ in range(3)]
+        # Fill the remaining slots only once the readiness probe's slot is
+        # released, otherwise one of the "held" clients may be refused.
+        first = self.client()
+        wait_for_connected_clients(first, 1)
+        held = [first] + [self.client() for _ in range(2)]
         for c in held:
             c.call("PING")
         with RespClient(self.server.port) as extra:

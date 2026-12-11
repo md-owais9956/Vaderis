@@ -45,6 +45,26 @@ class ServerError(Exception):
     """An error reply (-ERR ...) returned by the server."""
 
 
+def wait_for_connected_clients(client, expected, timeout=5.0):
+    """Polls INFO clients until connected_clients equals `expected` exactly.
+
+    A connection closed by the client (such as ServerProcess.wait_ready()'s
+    probe) keeps counting until the server's thread for it notices the EOF,
+    so tests that depend on the exact count must wait for it to settle.
+    Raises AssertionError with the last INFO output on timeout.
+    """
+    needle = f"connected_clients:{expected}\r\n"
+    deadline = time.monotonic() + timeout
+    while True:
+        info = client.call("INFO", "clients")
+        info = info.decode() if isinstance(info, bytes) else info
+        if needle in info:
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"connected_clients never became {expected}:\n{info}")
+        time.sleep(0.02)
+
+
 class RespClient:
     def __init__(self, port, host="127.0.0.1", timeout=10.0):
         self.sock = socket.create_connection((host, port), timeout=timeout)
