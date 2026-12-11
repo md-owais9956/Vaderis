@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    name: Linux (GCC) - build, unit + integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVADERIS_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build
+      - name: Unit tests
+        run: ctest --test-dir build -L unit --output-on-failure
+      - name: Integration tests
+        run: ctest --test-dir build -L integration --output-on-failure
+      - name: Smoke test with test_client.py
+        run: |
+          ./build/vaderis-server --port 6379 --persistence no &
+          sleep 1
+          python3 test_client.py
+          ./build/vaderis-cli SHUTDOWN NOSAVE
+
+  sanitizers:
+    name: Linux - ThreadSanitizer and AddressSanitizer
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [thread, address]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Build with -fsanitize=${{ matrix.sanitizer }}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DVADERIS_BUILD_BENCHMARKS=OFF \
+            -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitizer }} -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=${{ matrix.sanitizer }}"
+          cmake --build build
+      - name: Run tests (ASLR disabled for TSan compatibility)
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: setarch "$(uname -m)" -R ctest --test-dir build --output-on-failure
+
+  windows:
+    name: Windows (MSVC) - build, unit + integration tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  docker:
+    name: Docker image - build, health check, remote-style client test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t vaderis:ci .
+      - name: Run container and wait until healthy
+        run: |
+          docker run -d --name vaderis -e VADERIS_PASSWORD=ci-only-password -p 127.0.0.1:6379:6379 vaderis:ci
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' vaderis)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs vaderis; exit 1
+      - name: Test through the published port
+        run: VADERIS_PASSWORD=ci-only-password python3 test_client.py
+      - name: Graceful stop writes a snapshot
+        run: |
+          docker stop vaderis
+          docker logs vaderis 2>&1 | grep "saved"
+          test "$(docker inspect -f '{{.State.ExitCode}}' vaderis)" = 0
