@@ -385,7 +385,12 @@ All command names are case-insensitive. Errors follow Redis conventions
 > LPUSH user:1 x                     (error) WRONGTYPE Operation against a key holding the wrong kind of value
 > INCR visits                        (integer) 1
 > KEYS user:*                        1) "user:1"
+> MSET name Owais language C++       OK
+> MGET name language missing         1) "Owais"  2) "C++"  3) (nil)
 ```
+
+`MGET` returns values in the same order as the requested keys, with a nil bulk
+string for each key that is missing (or does not hold a string).
 
 ---
 
@@ -448,6 +453,10 @@ How the parser (`src/protocol/resp_parser.cpp`) behaves:
 - Semantics follow Redis: `SET`/`GETSET`/`MSET` clear a TTL; `APPEND`, `INCR*`,
   `LPUSH`, `HSET` and other in-place modifications keep it; `EXPIRE k 0` (or a
   negative value) deletes the key; and `TTL` rounds to the nearest second.
+- `TTL` (and `PTTL`, in milliseconds) returns:
+  - a non-negative integer when the key has an expiration;
+  - `-1` when the key exists without an expiration;
+  - `-2` when the key is missing or has already expired.
 
 ## Persistence
 
@@ -685,9 +694,19 @@ Vaderis/
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run `ctest` (and ideally the
-sanitizer builds in CI) before submitting, and add tests for new behaviour.
+Vaderis is a learning project, and feedback, bug reports, and contributions are
+welcome.
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement and test your changes: run `ctest` (and ideally the sanitizer
+   builds in CI) and add tests for new behaviour.
+4. Submit a pull request describing the changes.
 
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+---
+
+**Built to explore database internals, networking, and systems programming one feature at a time.**
