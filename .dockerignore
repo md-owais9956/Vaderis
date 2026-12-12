@@ -1,0 +1,21 @@
+# Only the sources listed in the Dockerfile are needed for the build.
+.git
+.github
+.vscode
+.idea
+build/
+build-*/
+cmake-build-*/
+out/
+*.exe
+*.o
+*.obj
+*.vdb
+*.vdb.tmp
+.env
+*.secret
+secrets/
+__pycache__/
+*.pyc
+docs/
+deploy/

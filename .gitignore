@@ -1,0 +1,28 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+out/
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+compile_commands.json
+
+# Runtime data and secrets
+*.vdb
+*.vdb.tmp
+data/
+.env
+*.secret
+secrets/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors / tools
+.vscode/
+.idea/
+.github/modernize/
